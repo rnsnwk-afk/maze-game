@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лабиринт</title><meta name="description" content="Бесконечные лабиринты: соберите звёзды и найдите выход.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@500;600&family=Unbounded:wght@800&display=swap">
+<style>
+:root{color-scheme:light;--spring:cubic-bezier(.34,1.56,.64,1);--bg:#ffa3c4;--w:min(calc(100vw - 32px),calc((100dvh - 252px)*.8333),520px);--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cpath d='M20 40h50v40h40M20 80v40h50M110 20v30h40M110 120h40v40M70 160h-40' fill='none' stroke='%23ff8fb6' stroke-width='11' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:#141414;font:600 16px/1.35 "Golos Text",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;overflow-x:clip}
+/* медленно плывущий узор на фоне */
+.bg{position:fixed;inset:0;overflow:hidden;z-index:-1}.bg::before{content:"";position:absolute;inset:-180px 0 0 -180px;background:var(--pat);animation:drift 26s linear infinite}@keyframes drift{to{transform:translate(180px,180px)}}
+.fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
+header,.row{width:var(--w);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{margin:0;font:800 clamp(25px,7.4vw,40px)/1 Unbounded,system-ui,sans-serif;letter-spacing:.045em;white-space:pre;color:#fff;-webkit-text-stroke:.17em #141414;paint-order:stroke fill;filter:drop-shadow(2px 4px 0 #14141438)}
+h1 span{display:inline-block;animation:letter .6s var(--spring) backwards;animation-delay:calc(var(--i)*45ms)}@keyframes letter{from{opacity:0;transform:translateY(-26px) rotate(-14deg) scale(.6)}}
+.num{display:flex;gap:8px}.num div{background:#141414;color:#ffffffb8;border-radius:13px;padding:6px 12px 7px;min-width:70px;text-align:center;font-size:13px}.num b{display:block;color:#fff;font-size:21px;line-height:1.1;font-variant-numeric:tabular-nums}.num .up{animation:up .35s var(--spring)}@keyframes up{40%{transform:scale(1.28);color:#ffd02e}}
+button,select{font:inherit;color:inherit;min-height:46px;padding:8px 16px;background:#fff;border:3px solid #141414;border-radius:14px;box-shadow:0 5px 0 #141414;cursor:pointer;transition:transform .22s var(--spring),box-shadow .22s var(--spring),background .2s,opacity .2s}
+@media(hover:hover){button:hover{transform:translateY(-2px);box-shadow:0 7px 0 #141414}}button:active{transform:translateY(5px);box-shadow:0 0 0 #141414;transition-duration:.06s}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid #2f45ff;outline-offset:3px}
+.wrap{position:relative;width:var(--w)}
+.msg{position:absolute;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;background:#14141494;color:#fff;border-radius:22px;transition:opacity .3s,visibility .3s}.msg>*{transition:transform .5s var(--spring),opacity .3s,box-shadow .2s}.msg:not([hidden]),.msg:not([hidden])>*{transition-delay:var(--wait,0s)}
+.msg[hidden]{display:grid;opacity:0;visibility:hidden;pointer-events:none}.msg[hidden]>*{transform:translateY(22px) scale(.8);opacity:0}
+.msg b{font:800 clamp(24px,7vw,38px)/1.1 Unbounded,system-ui,sans-serif;letter-spacing:-.03em}.msg p{margin:0;font-size:17px}.msg b,.msg p{text-shadow:0 2px 0 #141414,0 0 14px #141414}.msg button{color:#141414;background:#ffd02e;font-size:18px;min-height:54px;padding-inline:28px}.msg:not([hidden]) button:active{transform:translateY(5px);transition-delay:0s}
+p.tip{margin:0;width:var(--w);font-size:15px;font-weight:500}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+header{width:max(var(--w),min(100vw - 32px,360px));container-type:inline-size;flex-wrap:nowrap;gap:8px}h1{font-size:clamp(17px,6.400cqw,38px)}canvas.main{display:block;width:100%;border:4px solid #141414;border-radius:22px;box-shadow:0 8px 0 #141414;touch-action:none}canvas.main{aspect-ratio:5/6;background:#fff4e0}
+</style></head><body>
+<div class="bg" aria-hidden="true"></div>
+<header><h1>Лабиринт</h1><div class="num"><div>Уровень<b id="lvl">0</b></div><div>Звёзды<b id="stars">0</b></div></div></header><div class="wrap"><canvas class="main" id="c" role="img" aria-label="Лабиринт"></canvas><div class="msg" id="msg"><b id="mt">Найдите выход</b><p id="mp">Свайп ведёт героя до развилки</p><button id="go">Играть</button></div></div><div class="row"><button id="hint">Показать путь</button><button id="again">В начало</button></div><p class="tip">Звёзды собирать необязательно. Чем дальше уровень, тем больше лабиринт.</p>
+<script>
+const $=id=>document.getElementById(id);
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
+const CALM=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// заголовок по буквам
+{const h=document.querySelector('h1'),s=h.textContent;h.setAttribute('aria-label',s);h.innerHTML=[...s].map((c,i)=>`<span aria-hidden="true" style="--i:${i}">${c}</span>`).join('')}
+// число плавно добегает до нового значения
+const shown={};function num(id,v){const el=$(id),from=shown[id]??v,t0=performance.now();shown[id]=v;if(from===v||CALM||v<from){el.textContent=v;return}
+ el.classList.remove('up');void el.offsetWidth;el.classList.add('up');(function f(t){if(shown[id]!==v)return;const p=Math.min(1,Math.max(0,(t-t0)/350));el.textContent=Math.round(from+(v-from)*(1-(1-p)**3));if(p<1)requestAnimationFrame(f)})(t0)}
+// частицы: точки, кольца, конфетти и всплывающий текст
+const fx=document.createElement('canvas'),fc=fx.getContext('2d');fx.className='fx';document.body.append(fx);let parts=[],fxLast=0,fxOn=false;
+const HAPPY=['#ff5a36','#ffd02e','#2f45ff','#35d993','#c9a2ff','#ffffff'];
+function emit(o){if(CALM||parts.length>700)return;parts.push({type:'dot',vx:0,vy:0,g:0,r:5,life:.7,age:0,rot:0,vr:0,...o});if(!fxOn){fxOn=true;const d=Math.min(devicePixelRatio,2);fx.width=innerWidth*d;fx.height=innerHeight*d;fc.setTransform(d,0,0,d,0,0);fxLast=performance.now();requestAnimationFrame(fxTick)}}
+function burst(x,y,cols,n=14,pow=230,r=5){for(let i=0;i<n;i++){const a=i/n*6.283+Math.random()*.5,v=pow*(.45+Math.random()*.55);emit({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-50,g:420,r:r*(.5+Math.random()*.7),c:cols[i%cols.length],life:.45+Math.random()*.35})}}
+const ring=(x,y,c,r)=>emit({type:'ring',x,y,c,r,life:.45});
+const label=(x,y,s,c='#fff')=>emit({type:'text',x,y,vy:-75,s,c,r:22,life:.9});
+function confetti(){for(let i=0;i<130;i++){const l=i%2;emit({type:'paper',x:l?-10:innerWidth+10,y:innerHeight*.62,vx:(l?1:-1)*(120+Math.random()*innerWidth*1.1),vy:-450-Math.random()*520,g:760,r:5+Math.random()*5,c:HAPPY[i%6],rot:Math.random()*6,vr:-9+Math.random()*18,life:2+Math.random()})}}
+function fxTick(t){const d=Math.max(0,Math.min((t-fxLast)/1000,.04));fxLast=t;fc.clearRect(0,0,innerWidth,innerHeight);
+ parts=parts.filter(p=>(p.age+=d)<p.life);
+ for(const p of parts){const k=p.age/p.life,slow=Math.exp(-2.2*d);p.vx*=slow;p.vy=p.vy*(p.type==='text'?1:slow)+p.g*d;p.x+=p.vx*d;p.y+=p.vy*d;p.rot+=p.vr*d;fc.save();fc.translate(p.x,p.y);fc.globalAlpha=Math.min(1,(1-k)*2.5);fc.fillStyle=fc.strokeStyle=p.c;
+  if(p.type==='dot'){fc.beginPath();fc.arc(0,0,p.r*(1-k*k),0,7);fc.fill()}
+  else if(p.type==='ring'){fc.lineWidth=6*(1-k);fc.beginPath();fc.arc(0,0,p.r*(1-(1-k)**3),0,7);fc.stroke()}
+  else if(p.type==='paper'){fc.rotate(p.rot);fc.scale(1,Math.cos(p.age*9+p.rot));fc.fillRect(-p.r,-p.r*.6,p.r*2,p.r*1.2)}
+  else{const z=k<.15?.4+k*4.6:1.1-Math.min(.1,(k-.15)*.6);fc.scale(z,z);fc.font=`800 ${p.r}px Unbounded,system-ui,sans-serif`;fc.textAlign='center';fc.lineJoin='round';fc.lineWidth=7;fc.strokeStyle='#141414';fc.strokeText(p.s,0,0);fc.fillText(p.s,0,0)}
+  fc.restore()}
+ if(parts.length)requestAnimationFrame(fxTick);else{fxOn=false;fc.clearRect(0,0,innerWidth,innerHeight)}}
+const REPEAT=true;
+// Свайп срабатывает сразу во время движения, палец отрывать не нужно
+function swipe(el,go){let s=null;el.style.touchAction='none';
+ el.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;s=[e.clientX,e.clientY];try{el.setPointerCapture(e.pointerId)}catch{}});
+ el.addEventListener('pointermove',e=>{if(!s)return;const x=e.clientX-s[0],y=e.clientY-s[1];if(Math.max(Math.abs(x),Math.abs(y))<22)return;Math.abs(x)>Math.abs(y)?go(Math.sign(x),0):go(0,Math.sign(y));s=REPEAT?[e.clientX,e.clientY]:null});
+ for(const t of['pointerup','pointercancel'])el.addEventListener(t,()=>s=null)}
+const KEYS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0]};
+const INK='#141414',lerp=(a,b,k)=>a+(b-a)*k,ease=(ms,d)=>1-Math.exp(-d/ms),spring=p=>p<=0?0:p>=1?1:1-2**(-9*p)*Math.cos(p*10);
+const cv=$('c'),x=cv.getContext('2d');let active=true,last=0,now=0;
+const RR=(a,b,w,h,r,c)=>{x.fillStyle=c;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()},dot=(a,b,r,c)=>{x.fillStyle=c;x.beginPath();x.arc(a,b,Math.max(0,r),0,7);x.fill()};
+const fit=()=>{const k=Math.min(devicePixelRatio,2.5),w=Math.round(cv.clientWidth*k),h=Math.round(cv.clientHeight*k);if(w<20||w===cv.width&&h===cv.height)return;cv.width=w;cv.height=h;resized?.()};
+function loop(t){const d=Math.max(0,Math.min(t-last,50));last=t;requestAnimationFrame(loop);if(!active)return;now+=d;tick(d);draw(d)}
+function show(a,b,c,wait=0){$('mt').textContent=a;$('mp').textContent=b;$('go').textContent=c;$('msg').style.setProperty('--wait',wait+'s');$('msg').hidden=false}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hide()});
+addEventListener('message',e=>{if(e.source!==parent||parent===window)return;active=e.data!=='hide';if(!active)hide()});
+const D=[[0,-1],[1,0],[0,1],[-1,0]];let C,R,walls,exit,items,seen,hero,level=load('maze-level')||1,total=load('maze-stars')||0,state='ready',got,t0,born=0,hintT=-1e9,route=[],paper=document.createElement('canvas');num('lvl',level);num('stars',total);
+const id=(a,b)=>b*C+a,open=(c,d)=>!walls[c][d],go4=(c,d)=>c+D[d][0]+D[d][1]*C;
+// Поиск в глубину: всегда можно дойти до любой клетки; пара лишних проходов даёт развилки
+function make(){C=Math.min(15,5+Math.ceil(level*.9));R=Math.round(C*1.200);walls=Array.from({length:C*R},()=>[1,1,1,1]);const vis=new Set([0]),st=[0],inside=(c,d)=>{const a=c%C+D[d][0],b=(c/C|0)+D[d][1];return a>=0&&b>=0&&a<C&&b<R};const cut=(c,d)=>{walls[c][d]=0;walls[go4(c,d)][(d+2)%4]=0};
+ while(st.length){const c=st.at(-1),o=[0,1,2,3].filter(d=>inside(c,d)&&!vis.has(go4(c,d)));if(!o.length){st.pop();continue}const d=o[Math.random()*o.length|0];cut(c,d);vis.add(go4(c,d));st.push(go4(c,d))}
+ for(let i=0;i<C*R*.035;i++){const c=Math.random()*C*R|0,d=Math.random()*4|0;if(inside(c,d))cut(c,d)}
+ const dist=flood(0).dist;exit=dist.indexOf(Math.max(...dist));const ends=dist.map((_,c)=>c).filter(c=>c&&c!==exit).sort((a,b)=>walls[b].reduce((q,w)=>q+w)-walls[a].reduce((q,w)=>q+w)||Math.random()-.5);items=ends.slice(0,3).map(c=>({c,t:0}));
+ seen=new Map([[0,0]]);hero={c:0,to:0,p:1,d:2,want:-1,run:false,x:0,y:0,bump:0,sq:0};got=0;route=[];hintT=-1e9;t0=now;born=now;paint()}
+function flood(a){const dist=Array(C*R).fill(-1),from=[];dist[a]=0;const q=[a];for(const c of q)for(let d=0;d<4;d++)if(open(c,d)){const n=go4(c,d);if(dist[n]<0){dist[n]=dist[c]+1;from[n]=c;q.push(n)}}return{dist,from}}
+function start(){if(state==='next'){level++;save('maze-level',level);num('lvl',level)}if(state!=='pause')make();state='play';$('msg').hidden=true}
+function hide(){if(state==='play'){state='pause';show('Пауза','','Продолжить')}}
+function steer(a,b){if(state==='ready')start();if(state!=='play')return;const d=D.findIndex(q=>q[0]===a&&q[1]===b);if(hero.p<1&&d===(hero.d+2)%4){[hero.c,hero.to]=[hero.to,hero.c];hero.p=1-hero.p;hero.d=d;hero.want=-1;return}hero.want=d;if(hero.p>=1&&!open(hero.c,d)){hero.d=d;hero.bump=1;hero.want=-1}}
+function arrive(){const h=hero;h.c=h.to;seen.set(h.c,seen.get(h.c)??now);const s=items.find(i=>i.c===h.c&&!i.t);if(s){s.t=now;got++;total++;save('maze-stars',total);num('stars',total);const[a,b]=toPage(h.c);burst(a,b,['#ffd02e','#fff','#ff9d3c'],20,240);ring(a,b,'#ffd02e',46);label(a,b-16,got+'/3','#ffd02e')}
+ if(h.c===exit){state='next';const sec=Math.round((now-t0)/1000),[a,b]=toPage(exit);ring(a,b,'#35d993',110);burst(a,b,['#35d993','#fff','#ffd02e'],30,320);confetti();h.run=false;show('Выход найден!',`Звёзды: ${got} из 3, время: ${sec} с`,'Дальше',.6)}}
+// В коридоре герой сам идёт по поворотам, на развилке останавливается
+function choose(){const h=hero;if(h.want>=0&&open(h.c,h.want)){const d=h.want;h.want=-1;return d}if(!h.run)return-1;const o=[0,1,2,3].filter(d=>open(h.c,d)&&d!==(h.d+2)%4);return o.length===1?o[0]:-1}
+function tick(d){if(state!=='play')return;const h=hero;let m=d*.0125;while(m>0){if(h.p>=1){const n=choose();if(n<0){if(h.run)h.sq=1;h.run=false;h.want=-1;break}h.run=true;h.d=n;h.to=go4(h.c,n);h.p=0}const q=Math.min(m,1-h.p);h.p+=q;m-=q;if(h.p>=.9999){h.p=1;arrive();if(state!=='play')break}}}
+const toPage=c=>{const r=cv.getBoundingClientRect(),s=(r.width-8)/cv.width,[z,ox,oy]=geo();return[r.left+4+(ox+(c%C+.5)*z)*s,r.top+4+(oy+((c/C|0)+.5)*z)*s]};
+const geo=()=>{const z=Math.min(cv.width/(C+.5),cv.height/(R+.5));return[z,(cv.width-z*C)/2,(cv.height-z*R)/2]};
+function paint(){if(!C)return;paper.width=cv.width;paper.height=cv.height;const g=paper.getContext('2d'),[z,ox,oy]=geo();g.lineCap=g.lineJoin='round';const line=()=>{g.beginPath();for(let c=0;c<C*R;c++){const a=ox+c%C*z,b=oy+(c/C|0)*z;if(walls[c][0]){g.moveTo(a,b);g.lineTo(a+z,b)}if(walls[c][3]){g.moveTo(a,b);g.lineTo(a,b+z)}if(c%C===C-1){g.moveTo(a+z,b);g.lineTo(a+z,b+z)}if((c/C|0)===R-1){g.moveTo(a,b+z);g.lineTo(a+z,b+z)}}g.stroke()};
+ g.save();g.translate(0,z*.09);g.lineWidth=z*.27;g.strokeStyle='#00000024';line();g.restore();g.lineWidth=z*.27;g.strokeStyle=INK;line();g.lineWidth=z*.12;g.strokeStyle='#7a5cff';line();g.translate(0,-z*.025);g.lineWidth=z*.035;g.strokeStyle='#ffffff80';line()}
+const starAt=(a,b,r,c,rot=0)=>{x.save();x.translate(a,b);x.rotate(rot);x.beginPath();for(let i=0;i<10;i++){const q=i*Math.PI/5-Math.PI/2,k=i%2?r*.5:r;x.lineTo(Math.cos(q)*k,Math.sin(q)*k)}x.closePath();x.lineJoin='round';x.lineWidth=r*.42;x.strokeStyle=INK;x.stroke();x.fillStyle=c;x.fill();x.restore()};
+function draw(d){x.setTransform(1,0,0,1,0,0);x.fillStyle='#fff4e0';x.fillRect(0,0,cv.width,cv.height);if(!C)return;const[z,ox,oy]=geo(),mid=c=>[ox+(c%C+.5)*z,oy+((c/C|0)+.5)*z],h=hero;
+ x.fillStyle='#ffe9c4';for(let c=0;c<C*R;c++)if((c%C+(c/C|0))%2)x.fillRect(ox+c%C*z,oy+(c/C|0)*z,z+.5,z+.5);
+ for(const[c,t]of seen){const k=spring((now-t)/500);x.fillStyle='#ffc2d7';const s=z*k;x.beginPath();x.roundRect(ox+(c%C+.5)*z-s/2,oy+((c/C|0)+.5)*z-s/2,s,s,z*.2*(1.200-k));x.fill()}
+ const hk=(now-hintT)/3200;if(hk<1)route.forEach((c,i)=>{const p=Math.min(1,Math.max(0,(now-hintT-i*28)/200))*Math.min(1,(1-hk)*5);const[a,b]=mid(c);dot(a,b,z*.13*p*(1+.25*Math.sin(now/110-i*.6)),'#ff5a36')});
+ {const[a,b]=mid(exit),k=1+Math.sin(now/300)*.06;for(let i=0;i<3;i++){const q=(now/1500+i/3)%1;x.globalAlpha=.5*(1-q);x.strokeStyle='#19b877';x.lineWidth=z*.07;x.beginPath();x.arc(a,b,z*(.2+q*.38),0,7);x.stroke()}x.globalAlpha=1;dot(a,b,z*.33*k,INK);dot(a,b,z*.26*k,'#35d993');x.strokeStyle='#fff';x.lineWidth=z*.08;x.lineCap=x.lineJoin='round';x.beginPath();x.moveTo(a-z*.1,b);x.lineTo(a-z*.02,b+z*.08);x.lineTo(a+z*.12,b-z*.08);x.stroke()}
+ for(const s of items){const[a,b]=mid(s.c),k=s.t?1-(now-s.t)/300:spring((now-born-500)/600);if(k>0)starAt(a,b+Math.sin(now/280+s.c)*z*.05,z*.25*k,'#ffd02e',Math.sin(now/500+s.c)*.2+(s.t?(1-k)*4:0))}
+ const w=Math.min(1,(now-born)/650);if(w<1&&!CALM){x.save();x.beginPath();const[a,b]=mid(0);x.arc(a,b,(1-(1-w)**2)*Math.hypot(cv.width,cv.height)*1.050,0,7);x.clip();x.drawImage(paper,0,0);x.restore()}else x.drawImage(paper,0,0);
+ // герой: вытягивается в движении и пружинит при остановке
+ const[a0,b0]=mid(h.c),[a1,b1]=mid(h.to);h.bump*=1-ease(70,d);h.sq*=1-ease(90,d);const[dx,dy]=D[h.d];h.st=lerp(h.st||0,h.run?1:0,ease(60,d));h.lx=lerp(h.lx||0,dx,ease(60,d));h.ly=lerp(h.ly||0,dy,ease(60,d));
+ const wob=Math.sin(h.sq*9)*h.sq*.22,idle=(1-h.st)*Math.sin(now/260)*.03;x.save();x.translate(lerp(a0,a1,h.p)+dx*h.bump*z*.14,lerp(b0,b1,h.p)+dy*h.bump*z*.14);x.fillStyle='#0002';x.beginPath();x.ellipse(0,z*.27,z*.24,z*.07,0,0,7);x.fill();const v=dx?1:-1;x.scale(1+v*(h.st*.14-wob)-idle,1-v*(h.st*.14-wob)+idle);
+ dot(0,0,z*.34,INK);dot(0,0,z*.28,'#2f6bff');x.fillStyle='#ffffff70';x.beginPath();x.ellipse(-z*.1,-z*.16,z*.09,z*.05,-.5,0,7);x.fill();const bl=now%3100<120?.1:1;for(const m of[-1,1]){x.save();x.translate(m*z*.1+h.lx*z*.05,-z*.02+h.ly*z*.05);x.scale(1,bl);dot(0,0,z*.085,'#fff');dot(h.lx*z*.03,h.ly*z*.03,z*.045,INK);x.restore()}x.restore()}
+make();const resized=()=>paint(),ro=new ResizeObserver(fit);ro.observe(cv);$('go').onclick=start;
+$('again').onclick=e=>{e.currentTarget.blur();if(state!=='play')return;const[a,b]=toPage(hero.to);burst(a,b,['#2f6bff','#fff'],14,200);Object.assign(hero,{c:0,to:0,p:1,run:false,want:-1,sq:1})};
+$('hint').onclick=e=>{e.currentTarget.blur();if(state!=='play')return;const{from}=flood(hero.to);route=[];for(let c=exit;c!==hero.to&&c!=null;c=from[c])route.unshift(c);hintT=now};
+swipe(document.querySelector('.wrap'),steer);addEventListener('keydown',e=>{if(KEYS[e.code]){e.preventDefault();steer(...KEYS[e.code])}else if(e.code==='KeyP')state==='play'?hide():state==='pause'&&start()});
+requestAnimationFrame(loop);
+</script></body></html>
